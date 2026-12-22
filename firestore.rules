@@ -1,0 +1,273 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Dynamic Admin role check: checks admins collection or verified authorized_users role
+    // No hardcoded emails in client or rules
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true &&
+         exists(/databases/$(database)/documents/authorized_users/$(request.auth.token.email)) &&
+         get(/databases/$(database)/documents/authorized_users/$(request.auth.token.email)).data.role == 'ADMIN')
+      );
+    }
+
+    // Building member: the admin or a verified email registered in authorized_users.
+    // (Any Google account can sign in to Firebase Auth, so "signed in" alone grants nothing.)
+    function isMember() {
+      return isSignedIn() && (
+        isAdmin() ||
+        (request.auth.token.email_verified == true &&
+         exists(/databases/$(database)/documents/authorized_users/$(request.auth.token.email)))
+      );
+    }
+
+    // Owner check: whether the current verified user is an authorized user of this owner account
+    function isOwnerOfAccount(accountId) {
+      return isSignedIn() && request.auth.token.email_verified == true && (
+        exists(/databases/$(database)/documents/authorized_users/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/authorized_users/$(request.auth.token.email)).data.ownerAccountId == accountId
+      );
+    }
+
+    // Admin collection:
+    // Signed-in user can read their own admin doc, or an admin can read any
+    // Clients have NO write access (server only via Firebase Admin SDK)
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && (isAdmin() || request.auth.uid == adminId);
+      allow write: if false;
+    }
+
+    // Server-only collection for encrypted TOTP secrets and recovery-code hashes:
+    // Denied to ALL clients (no read, no write)
+    match /admin_secrets/{secretId} {
+      allow read, write: if false;
+    }
+
+    // Authorized users list:
+    // Signed-in user can read their own entry or admin can read any, requiring email_verified
+    // Clients have NO write access (server only)
+    match /authorized_users/{userEmail} {
+      allow read: if isSignedIn() && request.auth.token.email_verified == true && (isAdmin() || request.auth.token.email == userEmail);
+      allow write: if false;
+    }
+
+    // Stage 11b: the browser writes NOTHING. Every change (also by the admin) goes through a
+    // server endpoint that runs a transaction and writes the audit log (Admin SDK, not these rules).
+
+    // Building metadata (rate, opening balance, bank details): members read, server writes
+    match /building/{buildingId} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // Entrances
+    match /entrances/{entranceId} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // Apartments (the owner link decides who is charged): members read, server writes
+    match /apartments/{apartmentId} {
+      allow read: if isMember();
+      allow write: if false;
+
+      // Ownership history subcollection
+      match /ownership_history/{historyId} {
+        allow read: if isSignedIn() && (isAdmin() || isOwnerOfAccount(resource.data.ownerAccountId));
+        allow write: if false;
+      }
+
+      // Occupancy history subcollection for split units (replaces vacancies)
+      match /occupancy_history/{historyId} {
+        allow read: if isMember();
+        allow write: if false;
+      }
+    }
+
+    // Owner accounts (contact details and credit balance): the admin or the account's own users
+    match /owner_accounts/{accountId} {
+      allow read: if isSignedIn() && (isAdmin() || isOwnerOfAccount(accountId));
+      allow write: if false;
+    }
+
+    // Financial ledger (single canonical source of truth) - NEVER writable by browser directly
+    match /ledger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (isAdmin() || isOwnerOfAccount(resource.data.ownerAccountId));
+      allow list: if isSignedIn() && (isAdmin() || isOwnerOfAccount(resource.data.ownerAccountId));
+      allow write: if false; // Only server backend writes ledger entries
+    }
+
+    // Precomputed per-owner financial summaries (server-maintained inside ledger transactions)
+    match /owner_summaries/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && (isAdmin() || isOwnerOfAccount(accountId));
+      allow list: if isAdmin();
+      allow write: if false; // Only server backend writes summary documents
+    }
+
+    // Precomputed building-wide financial summary (server-maintained)
+    match /building_summary/{summaryId} {
+      allow get: if isAdmin() && isValidId(summaryId);
+      allow list: if isAdmin();
+      allow write: if false; // Only server backend writes building summary
+    }
+
+    // Single-read system status metadata (setup_status)
+    match /system_meta/{metaId} {
+      allow get: if isMember() && isValidId(metaId) && (isAdmin() || metaId == 'setup_status');
+      allow list: if isAdmin();
+      allow write: if false; // Only server backend updates system_meta
+    }
+
+    // Rates - financial: readable by building members, written only by the server (re-auth + audit)
+    match /rates/{rateId} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // Special charges - financial: readable by building members, written only by the server
+    match /special_charges/{chargeId} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // Service calls - admin only. Residents read them through /api/service-calls, which removes
+    // the committee's internal notes and other residents' details. All writes go through the server.
+    match /service_calls/{callId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Announcements - readable by building members, writable by admin
+    match /announcements/{announcementId} {
+      allow read: if isMember();
+      allow write: if false; // /api/admin/announcements
+    }
+
+    // Documents - Admin only, except documents explicitly shared in transparency area
+    match /documents/{docId} {
+      allow read: if isAdmin() || (isMember() && resource.data.sharedWithOwners == true);
+      allow write: if false; // /api/documents
+    }
+
+    // Receipts - readable by admin or owner of account, never writable by client
+    match /receipts/{receiptId} {
+      allow read: if isSignedIn() && (isAdmin() || isOwnerOfAccount(resource.data.ownerAccountId));
+      allow write: if false;
+    }
+
+    // No debt certificates - admin-only direct read; public verification goes exclusively through rate-limited PII-free /api/public/verify/:token
+    match /no_debt_certificates/{certId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Debt statements (DEBT-YYYY-NNNNN) - same as certificates: admin-only direct read, server-only writes.
+    // Owners get their own statements only through the scoped server endpoints.
+    match /debt_statements/{statementId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Owners' daily document count (limit 5 per day) - server-only
+    match /owner_document_limits/{limitId} {
+      allow read, write: if false;
+    }
+
+    // Sequential document counters - server-only via Admin SDK transactions
+    match /counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    // Bank mappings & imports (Mizrahi-Tefahot) - financial: admin read, server-only writes
+    match /bank_mapping_rules/{ruleId} {
+      allow read: if isAdmin() && isValidId(ruleId);
+      allow write: if false;
+    }
+
+    match /bank_imports/{importId} {
+      allow read: if isAdmin() && isValidId(importId);
+      allow write: if false;
+    }
+
+    match /bank_rows/{rowId} {
+      allow read: if isAdmin() && isValidId(rowId);
+      allow write: if false;
+    }
+
+    // Expenses - financial: admin read, server-only writes (transactions + audit log)
+    match /expenses/{expenseId} {
+      allow read: if isAdmin() && isValidId(expenseId);
+      allow write: if false;
+    }
+
+    match /recurring_expenses/{recId} {
+      allow read: if isAdmin() && isValidId(recId);
+      allow write: if false;
+    }
+
+    // Notifications - admin read, server-only validated writes with audit logging
+    match /notification_rules/{ruleId} {
+      allow read: if isAdmin();
+      allow write: if false; // Server-only via Admin SDK (/api/admin/notification-rules)
+    }
+
+    match /sent_notifications/{logId} {
+      allow read: if isAdmin() && isValidId(logId);
+      allow write: if false;
+    }
+
+    match /notification_queue/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false; // Server-only via Admin SDK
+    }
+
+    match /notification_send_log/{logId} {
+      allow read: if isAdmin();
+      allow write: if false; // Server-only via Admin SDK dispatcher & webhooks
+    }
+
+    match /notification_dedup/{dedupKey} {
+      allow read, write: if false; // Strictly server-only idempotency locks
+    }
+
+    // Stage 9 report aggregates and anonymous monthly reports - server-only (clients use the API)
+    match /report_months/{month} {
+      allow read, write: if false;
+    }
+
+    match /monthly_reports/{month} {
+      allow read, write: if false;
+    }
+
+    // Stage 10 card payments: settings and payment intents - server-only (the webhook trusts only these)
+    match /payment_config/{docId} {
+      allow read, write: if false;
+    }
+
+    match /payment_intents/{intentId} {
+      allow read, write: if false;
+    }
+
+    // Audit logs - written only by the server inside the same transaction as the change,
+    // viewable by the admin, NEVER created, modified or deleted from a browser
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

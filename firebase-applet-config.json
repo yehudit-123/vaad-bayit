@@ -1,0 +1,12 @@
+{
+  "projectId": "demo-vaad-bayit",
+  "appId": "1:000000000000:web:0000000000000000000000",
+  "apiKey": "demo-api-key",
+  "authDomain": "demo-vaad-bayit.firebaseapp.com",
+  "firestoreDatabaseId": "vaad-db",
+  "storageBucket": "demo-vaad-bayit.firebasestorage.app",
+  "messagingSenderId": "000000000000",
+  "measurementId": "",
+  "oAuthClientId": "",
+  "recaptchaSiteKey": ""
+}

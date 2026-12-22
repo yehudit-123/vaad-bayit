@@ -1,0 +1,407 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "System administrator profile and security credentials",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 100, "description": "Admin email address" },
+        "fullName": { "type": "string", "maxLength": 100, "description": "Full name" },
+        "phone": { "type": "string", "maxLength": 20, "description": "Phone number" },
+        "totpEnabled": { "type": "boolean", "description": "Whether TOTP 2FA is active" },
+        "totpSecret": { "type": "string", "maxLength": 64, "description": "Base32 TOTP secret" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Created timestamp" }
+      },
+      "required": ["email", "fullName"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Allowlist of pre-registered emails eligible to sign in",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 100, "description": "Canonical lowercase email" },
+        "role": { "type": "string", "enum": ["ADMIN", "OWNER"], "description": "Application role" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Associated owner account ID" },
+        "fullName": { "type": "string", "maxLength": 100, "description": "User display name" },
+        "phone": { "type": "string", "maxLength": 20, "description": "Contact phone" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Registration timestamp" }
+      },
+      "required": ["email", "role"]
+    },
+    "Building": {
+      "title": "Building",
+      "description": "General building metadata and global configuration",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100, "description": "Building name or street address" },
+        "city": { "type": "string", "maxLength": 60, "description": "City in Israel for Hebcal zmanim" },
+        "activeRateAgorot": { "type": "integer", "description": "Uniform monthly committee rate in agorot" },
+        "effectiveRateFrom": { "type": "string", "maxLength": 7, "description": "Effective starting month YYYY-MM" },
+        "historyStartMonth": { "type": "string", "maxLength": 7, "description": "History start month (2026-01)" },
+        "bankName": { "type": "string", "maxLength": 60, "description": "Bank account provider (Bank Leumi)" },
+        "transparencyEnabled": { "type": "boolean", "description": "Allow owners to view monthly transparency reports" },
+        "quietHoursStart": { "type": "string", "maxLength": 5, "description": "Evening quiet hours start HH:mm" },
+        "quietHoursEnd": { "type": "string", "maxLength": 5, "description": "Morning quiet hours end HH:mm" },
+        "transitionCutoffDay": { "type": "integer", "description": "Cutoff day for split transition month rule" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last configuration update" }
+      },
+      "required": ["name", "city", "activeRateAgorot"]
+    },
+    "Apartment": {
+      "title": "Apartment",
+      "description": "Residential apartment unit in the building",
+      "type": "object",
+      "properties": {
+        "apartmentNumber": { "type": "integer", "description": "Apartment unit number" },
+        "entrance": { "type": "string", "enum": ["א", "ב", "ג"], "description": "Entrance identifier" },
+        "floor": { "type": "integer", "description": "Floor number" },
+        "currentOwnerAccountId": { "type": "string", "maxLength": 128, "description": "Current owner account ID" },
+        "isSplit": { "type": "boolean", "description": "Whether apartment is split into two units" },
+        "splitEffectiveMonth": { "type": "string", "maxLength": 7, "description": "Effective split month YYYY-MM" },
+        "currentMultiplier": { "type": "number", "description": "Current monthly multiplier (1, 1.5, or 2)" },
+        "notes": { "type": "string", "maxLength": 500, "description": "Administrative notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["apartmentNumber", "entrance", "floor"]
+    },
+    "OwnershipHistory": {
+      "title": "OwnershipHistory",
+      "description": "Archived and active ownership record per apartment",
+      "type": "object",
+      "properties": {
+        "apartmentId": { "type": "string", "maxLength": 128, "description": "Apartment document ID" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Owner account ID" },
+        "ownerName": { "type": "string", "maxLength": 100, "description": "Owner name at time of ownership" },
+        "startDate": { "type": "string", "format": "date-time", "description": "Ownership start date" },
+        "endDate": { "type": "string", "format": "date-time", "description": "Ownership end date if archived" },
+        "transitionReason": { "type": "string", "maxLength": 200, "description": "Reason for ownership change" },
+        "createdAdminEmail": { "type": "string", "maxLength": 100, "description": "Admin who recorded the transition" }
+      },
+      "required": ["apartmentId", "ownerAccountId", "ownerName", "startDate"]
+    },
+    "OccupancyHistory": {
+      "title": "OccupancyHistory",
+      "description": "Occupancy status tracking per split unit",
+      "type": "object",
+      "properties": {
+        "apartmentId": { "type": "string", "maxLength": 128, "description": "Apartment document ID" },
+        "unitId": { "type": "string", "maxLength": 64, "description": "Split unit identifier" },
+        "unitName": { "type": "string", "maxLength": 64, "description": "Unit name (e.g. 7א, 7ב)" },
+        "status": { "type": "string", "enum": ["OCCUPIED", "EMPTY"], "description": "Occupancy status" },
+        "startDate": { "type": "string", "format": "date", "description": "Start date YYYY-MM-DD" },
+        "endDate": { "type": "string", "format": "date", "description": "End date YYYY-MM-DD" },
+        "transitionMonthRule": { "type": "string", "enum": ["HALF", "FULL"], "description": "Transition month multiplier rule" },
+        "notes": { "type": "string", "maxLength": 300, "description": "Occupancy change notes" },
+        "createdAdminEmail": { "type": "string", "maxLength": 100, "description": "Admin email who registered occupancy" }
+      },
+      "required": ["apartmentId", "unitId", "unitName", "status", "startDate"]
+    },
+    "OwnerAccount": {
+      "title": "OwnerAccount",
+      "description": "Owner account representing an owner or couple with one or multiple apartments",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100, "description": "Owner display name" },
+        "preferredChannel": { "type": "string", "enum": ["whatsapp", "voice", "email"], "description": "Communication channel" },
+        "kosherPhone": { "type": "boolean", "description": "Kosher phone without WhatsApp/SMS, requiring voice" },
+        "sharedCreditBalanceAgorot": { "type": "integer", "description": "Aggregated credit pool balance in agorot" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["name", "preferredChannel"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable append-only financial ledger record",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["MONTHLY_CHARGE", "SPECIAL_CHARGE", "PAYMENT", "PAYMENT_CANCELLATION", "REFUND", "CHARGE_ADJUSTMENT"], "description": "Ledger entry type" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Owner account ID" },
+        "apartmentId": { "type": "string", "maxLength": 128, "description": "Apartment ID" },
+        "targetMonth": { "type": "string", "maxLength": 7, "description": "Target charge or payment month YYYY-MM" },
+        "amountAgorot": { "type": "integer", "description": "Amount in integer agorot" },
+        "multiplier": { "type": "number", "description": "Multiplier for apartment in this month (1, 1.5, 2)" },
+        "method": { "type": "string", "maxLength": 50, "description": "Payment method" },
+        "referenceNumber": { "type": "string", "maxLength": 100, "description": "Reference identifier" },
+        "cancellationReason": { "type": "string", "maxLength": 250, "description": "Cancellation rationale" },
+        "createdBy": { "type": "string", "maxLength": 100, "description": "Author user/system" }
+      },
+      "required": ["type", "ownerAccountId", "apartmentId", "amountAgorot"]
+    },
+    "Rate": {
+      "title": "Rate",
+      "description": "Uniform monthly committee base rate with effective start month",
+      "type": "object",
+      "properties": {
+        "effectiveMonth": { "type": "string", "maxLength": 7, "description": "Effective month YYYY-MM" },
+        "amountAgorot": { "type": "integer", "description": "Monthly rate in agorot" },
+        "reason": { "type": "string", "maxLength": 200, "description": "Reason for rate revision" },
+        "approvedByAdmin": { "type": "string", "maxLength": 100, "description": "Admin email who set rate" }
+      },
+      "required": ["effectiveMonth", "amountAgorot"]
+    },
+    "SpecialCharge": {
+      "title": "SpecialCharge",
+      "description": "One-time building wide levy",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 100, "description": "Title of special charge" },
+        "description": { "type": "string", "maxLength": 500, "description": "Full description" },
+        "totalAmountAgorot": { "type": "integer", "description": "Total building cost in agorot" },
+        "amountPerApartmentAgorot": { "type": "integer", "description": "Individual share in agorot" },
+        "effectiveMonth": { "type": "string", "maxLength": 7, "description": "Charge month YYYY-MM" }
+      },
+      "required": ["title", "amountPerApartmentAgorot", "effectiveMonth"]
+    },
+    "ServiceCall": {
+      "title": "ServiceCall",
+      "description": "Maintenance incident or repair ticket",
+      "type": "object",
+      "properties": {
+        "entrance": { "type": "string", "enum": ["א", "ב", "ג"], "description": "Entrance" },
+        "location": { "type": "string", "maxLength": 100, "description": "Location in building" },
+        "description": { "type": "string", "maxLength": 1000, "description": "Problem report" },
+        "status": { "type": "string", "enum": ["NEW", "IN_PROGRESS", "DONE"], "description": "Ticket status" },
+        "openedByEmail": { "type": "string", "maxLength": 100, "description": "Reporter email" },
+        "openedByName": { "type": "string", "maxLength": 100, "description": "Reporter name" },
+        "apartmentNumber": { "type": "integer", "description": "Apartment number of reporter" },
+        "meTooCount": { "type": "integer", "description": "Number of residents experiencing same issue" }
+      },
+      "required": ["entrance", "location", "description", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit record for administrative actions",
+      "type": "object",
+      "properties": {
+        "adminEmail": { "type": "string", "maxLength": 100, "description": "Admin email" },
+        "action": { "type": "string", "maxLength": 50, "description": "Action name" },
+        "entityType": { "type": "string", "maxLength": 50, "description": "Entity category" },
+        "entityId": { "type": "string", "maxLength": 128, "description": "Target entity ID" },
+        "details": { "type": "string", "maxLength": 500, "description": "Hebrew summary of change" }
+      },
+      "required": ["adminEmail", "action", "entityType", "entityId", "details"]
+    },
+    "OwnerAccountSummary": {
+      "title": "OwnerAccountSummary",
+      "description": "Server-maintained precomputed financial summary per owner account",
+      "type": "object",
+      "properties": {
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Owner account ID" },
+        "ownerName": { "type": "string", "maxLength": 120, "description": "Owner display name" },
+        "totalDueAgorot": { "type": "integer", "description": "Total charges due in agorot" },
+        "totalPaidConfirmedAgorot": { "type": "integer", "description": "Total confirmed payments in agorot" },
+        "balanceAgorot": { "type": "integer", "description": "Net balance in agorot (negative = debt, positive = credit)" },
+        "coveredUntilMonth": { "type": "string", "maxLength": 7, "description": "Last fully covered month YYYY-MM" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last server recomputation timestamp" }
+      },
+      "required": ["ownerAccountId", "ownerName", "totalDueAgorot", "totalPaidConfirmedAgorot", "balanceAgorot", "updatedAt"]
+    },
+    "BuildingSummary": {
+      "title": "BuildingSummary",
+      "description": "Server-maintained building-wide financial and status summary",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "description": "Summary document ID (main)" },
+        "committeeBalanceAgorot": { "type": "integer", "description": "Computed system balance in agorot" },
+        "totalConfirmedIncomeAgorot": { "type": "integer", "description": "Total confirmed owner payments in agorot" },
+        "totalExpensesAgorot": { "type": "integer", "description": "Total building expenses in agorot" },
+        "totalArrearsAgorot": { "type": "integer", "description": "Total unpaid debt across accounts in agorot" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last server recomputation timestamp" }
+      },
+      "required": ["id", "committeeBalanceAgorot", "totalConfirmedIncomeAgorot", "totalExpensesAgorot", "totalArrearsAgorot", "updatedAt"]
+    },
+    "SetupStatus": {
+      "title": "SetupStatus",
+      "description": "Single status document tracking initialization and collection counts",
+      "type": "object",
+      "properties": {
+        "hasData": { "type": "boolean", "description": "Whether building data has been initialized" },
+        "apartmentsCount": { "type": "integer", "description": "Number of apartments" },
+        "ownersCount": { "type": "integer", "description": "Number of owner accounts" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last status update timestamp" }
+      },
+      "required": ["hasData", "apartmentsCount", "ownersCount", "updatedAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Official sequential receipt linked to a confirmed payment with HMAC QR verification",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "maxLength": 40, "description": "Sequential receipt number (REC-YYYY-00001)" },
+        "sequenceNumber": { "type": "integer", "description": "Monotonic transactionally assigned sequence number" },
+        "paymentId": { "type": "string", "maxLength": 128, "description": "Linked ledger payment ID" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Owner account ID" },
+        "amountAgorot": { "type": "integer", "description": "Payment amount in integer agorot" },
+        "paymentDate": { "type": "string", "format": "date", "description": "Payment date YYYY-MM-DD" },
+        "issueDate": { "type": "string", "format": "date", "description": "Receipt issue date YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["VALID", "CANCELLED"], "description": "Verification status" },
+        "verificationTokenId": { "type": "string", "maxLength": 64, "description": "Random token ID signed with HMAC-SHA256" },
+        "storagePath": { "type": "string", "maxLength": 256, "description": "Private Cloud Storage PDF path" }
+      },
+      "required": ["receiptNumber", "sequenceNumber", "paymentId", "ownerAccountId", "amountAgorot", "status", "verificationTokenId", "storagePath"]
+    },
+    "NoDebtCertificate": {
+      "title": "NoDebtCertificate",
+      "description": "Official numbered no-debt certificate per apartment as of a chosen date",
+      "type": "object",
+      "properties": {
+        "certificateNumber": { "type": "string", "maxLength": 40, "description": "Sequential certificate number (CERT-YYYY-00001)" },
+        "sequenceNumber": { "type": "integer", "description": "Monotonic transactionally assigned sequence number" },
+        "apartmentId": { "type": "string", "maxLength": 128, "description": "Apartment document ID" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Owner account ID" },
+        "asOfDate": { "type": "string", "format": "date", "description": "Date as of which zero debt is verified YYYY-MM-DD" },
+        "issueDate": { "type": "string", "format": "date", "description": "Certificate issue date YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["VALID", "CANCELLED"], "description": "Verification status" },
+        "verificationTokenId": { "type": "string", "maxLength": 64, "description": "Random token ID signed with HMAC-SHA256" },
+        "storagePath": { "type": "string", "maxLength": 256, "description": "Private Cloud Storage PDF path" }
+      },
+      "required": ["certificateNumber", "sequenceNumber", "apartmentId", "ownerAccountId", "asOfDate", "status", "verificationTokenId", "storagePath"]
+    },
+    "Counter": {
+      "title": "Counter",
+      "description": "Server-only transactional monotonic counter for sequential document numbering",
+      "type": "object",
+      "properties": {
+        "lastNumber": { "type": "integer", "description": "Last allocated sequential number" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["lastNumber"]
+    },
+    "NotificationSendLog": {
+      "title": "NotificationSendLog",
+      "description": "Audit and delivery log of all outbound owner notifications across WhatsApp, SMS/Voice, Email, and Mock channels",
+      "type": "object",
+      "properties": {
+        "queueEventId": { "type": "string", "maxLength": 128, "description": "Originating notification_queue document ID" },
+        "eventType": { "type": "string", "maxLength": 64, "description": "Notification event type" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Target owner account ID" },
+        "recipientName": { "type": "string", "maxLength": 120, "description": "Recipient display name" },
+        "recipientAddress": { "type": "string", "maxLength": 160, "description": "Phone number or email address" },
+        "channel": { "type": "string", "enum": ["whatsapp", "sms", "voice", "email", "mock"], "description": "Actual delivery channel" },
+        "status": { "type": "string", "enum": ["queued", "postponed", "sent", "delivered", "failed", "mock"], "description": "Delivery status" },
+        "title": { "type": "string", "maxLength": 200, "description": "Short message title" },
+        "message": { "type": "string", "maxLength": 4000, "description": "Full rendered Hebrew message body" },
+        "periodKey": { "type": "string", "maxLength": 64, "description": "Billing period or event key used for deduplication" },
+        "dedupKey": { "type": "string", "maxLength": 256, "description": "Deterministic idempotency key" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last status update timestamp" }
+      },
+      "required": ["queueEventId", "eventType", "ownerAccountId", "recipientName", "channel", "status", "message", "dedupKey", "updatedAt"]
+    },
+    "NotificationDedup": {
+      "title": "NotificationDedup",
+      "description": "Server-only transactional deduplication ledger preventing duplicate sends for the same account and period",
+      "type": "object",
+      "properties": {
+        "dedupKey": { "type": "string", "maxLength": 256, "description": "Unique account+event+period key" },
+        "queueEventId": { "type": "string", "maxLength": 128, "description": "First event ID that claimed this key" },
+        "ownerAccountId": { "type": "string", "maxLength": 128, "description": "Target owner account ID" },
+        "claimedAt": { "type": "string", "format": "date-time", "description": "Timestamp when lock was claimed" }
+      },
+      "required": ["dedupKey", "ownerAccountId", "claimedAt"]
+    },
+    "NotificationRule": {
+      "title": "NotificationRule",
+      "description": "Configurable automated notification rule (audience, timing, template, channel) evaluated against owner_summaries",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120, "description": "Rule display name" },
+        "enabled": { "type": "boolean", "description": "Whether the rule is active" },
+        "audience": { "type": "string", "enum": ["all", "in_arrears", "arrears_months_gte", "specific_account"], "description": "Target audience selector" },
+        "timingType": { "type": "string", "enum": ["day_of_month", "days_before_month_end", "event"], "description": "Scheduling trigger type" },
+        "ruleType": { "type": "string", "enum": ["personal", "general", "anonymous_general"], "description": "Message visibility category" },
+        "templateTitle": { "type": "string", "maxLength": 160, "description": "Template title with variables" },
+        "templateBody": { "type": "string", "maxLength": 2000, "description": "Template body with variables" },
+        "channel": { "type": "string", "enum": ["owner_preference", "whatsapp", "voice", "sms", "email"], "description": "Delivery channel setting" },
+        "isPersonalWarning": { "type": "boolean", "description": "Whether sends count as recorded personal warnings for debtor publishing eligibility" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification timestamp" }
+      },
+      "required": ["name", "enabled", "audience", "timingType", "ruleType", "templateTitle", "templateBody", "channel", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "System admin profiles and 2FA credentials"
+    },
+    "/authorized_users/{userEmail}": {
+      "schema": "AuthorizedUser",
+      "description": "Allowlist of emails allowed to log in"
+    },
+    "/building/{buildingId}": {
+      "schema": "Building",
+      "description": "Building metadata and global configuration"
+    },
+    "/apartments/{apartmentId}": {
+      "schema": "Apartment",
+      "description": "Apartment units across entrances א, ב, ג"
+    },
+    "/apartments/{apartmentId}/ownership_history/{historyId}": {
+      "schema": "OwnershipHistory",
+      "description": "Historical owners of this apartment"
+    },
+    "/apartments/{apartmentId}/occupancy_history/{historyId}": {
+      "schema": "OccupancyHistory",
+      "description": "Occupancy history for split units"
+    },
+    "/owner_accounts/{accountId}": {
+      "schema": "OwnerAccount",
+      "description": "Resident owner accounts and multi-apartment mapping"
+    },
+    "/ledger/{entryId}": {
+      "schema": "LedgerEntry",
+      "description": "Canonical financial ledger append-only entries"
+    },
+    "/receipts/{receiptId}": {
+      "schema": "Receipt",
+      "description": "Official sequential payment receipts with HMAC QR verification"
+    },
+    "/no_debt_certificates/{certId}": {
+      "schema": "NoDebtCertificate",
+      "description": "Official numbered no-debt certificates per apartment"
+    },
+    "/counters/{counterId}": {
+      "schema": "Counter",
+      "description": "Server-only transactional counters for receipts and certificates"
+    },
+    "/owner_summaries/{accountId}": {
+      "schema": "OwnerAccountSummary",
+      "description": "Precomputed per-owner financial summary updated atomically on ledger writes"
+    },
+    "/building_summary/{summaryId}": {
+      "schema": "BuildingSummary",
+      "description": "Precomputed building-wide financial and dashboard summary"
+    },
+    "/system_meta/{metaId}": {
+      "schema": "SetupStatus",
+      "description": "Single-read initialization and summary counts metadata"
+    },
+    "/rates/{rateId}": {
+      "schema": "Rate",
+      "description": "Historical monthly rate definitions starting from the history start (2026-01)"
+    },
+    "/special_charges/{chargeId}": {
+      "schema": "SpecialCharge",
+      "description": "One-time special building charges"
+    },
+    "/service_calls/{callId}": {
+      "schema": "ServiceCall",
+      "description": "Resident service calls and reports"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Append-only administrative audit log"
+    },
+    "/notification_send_log/{logId}": {
+      "schema": "NotificationSendLog",
+      "description": "Server-maintained outbound notification send and delivery log"
+    },
+    "/notification_dedup/{dedupKey}": {
+      "schema": "NotificationDedup",
+      "description": "Server-only transactional idempotency records for outbound notifications"
+    },
+    "/notification_rules/{ruleId}": {
+      "schema": "NotificationRule",
+      "description": "Admin-managed automated notification rules and starter templates"
+    }
+  }
+}

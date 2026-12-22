@@ -1,0 +1,22 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Firebase CLI / emulators
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# Local emulator data kept between `npm run dev` runs (npm run dev:reset clears it)
+.emulator-data/
+# Temporary folders the Firebase CLI creates while exporting emulator data (left behind if an export fails)
+firebase-export-*/
+
+# Browser test screenshots and QA walk-through output
+e2e/.output/
